@@ -1,5 +1,7 @@
 # Cost-Aware Routing Gateway
 
+> **Part of [concord-agent-platform](https://github.com/Gaikarak/concord-agent-platform)**: this component is composed with eight others into one durable, approval-gated agent platform ([live demo](https://concord-agent-platform.onrender.com)).
+
 Routes easy prompts to small models and hard ones to frontier models, with a semantic cache, per-provider circuit breakers, failover, a quality cascade, and OpenTelemetry spans on every hop.
 
 ## Architecture
