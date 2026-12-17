@@ -1,0 +1,4 @@
+numpy
+opentelemetry-api
+opentelemetry-sdk
+pytest
