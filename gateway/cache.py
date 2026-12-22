@@ -1,5 +1,6 @@
 """Semantic cache: exact-match fast path + cosine similarity over embeddings. TTL + LRU bound.
 A wrong hit is worse than a miss, so the threshold is conservative and configurable per request."""
+
 import re
 import time
 from collections import OrderedDict
@@ -15,27 +16,54 @@ def literals(prompt: str) -> frozenset:
 
 
 class SemanticCache:
+    """Entries are indexed by (scope, literals) so a lookup only scores candidates that could legally match,
+    and expiry is checked lazily on the entries a lookup touches, so latency does not grow with cache size."""
+
     def __init__(self, threshold=0.92, ttl_s=3600, max_items=2000, embedder=None, clock=time.time):
-        self.th, self.ttl, self.max, self.emb, self.clock = threshold, ttl_s, max_items, embedder or HashEmbedder(), clock
-        self.items: OrderedDict[str, tuple[np.ndarray, str, float, str]] = OrderedDict()   # prompt -> (vec, answer, ts, scope)
+        self.th, self.ttl, self.max, self.emb, self.clock = (
+            threshold,
+            ttl_s,
+            max_items,
+            embedder or HashEmbedder(),
+            clock,
+        )
+        # prompt -> (vec, answer, ts, scope, literals)
+        self.items: OrderedDict[str, tuple[np.ndarray, str, float, str, frozenset]] = OrderedDict()
+        self._index: dict[tuple[str, frozenset], dict[str, None]] = {}
+
+    def _drop(self, key: str) -> None:
+        _, _, _, scope, lit = self.items.pop(key)
+        bucket = self._index.get((scope, lit))
+        if bucket is not None:
+            bucket.pop(key, None)
+            if not bucket:
+                del self._index[(scope, lit)]
+
+    def _expired(self, entry, now: float) -> bool:
+        return now - entry[2] > self.ttl
 
     def get(self, prompt: str, scope: str = "") -> tuple[str, float] | None:
         now = self.clock()
-        for k in [k for k, v in self.items.items() if now - v[2] > self.ttl]:
-            del self.items[k]
         hit = self.items.get(prompt)
-        if hit and hit[3] == scope:
+        if hit is not None and self._expired(hit, now):
+            self._drop(prompt)
+            hit = None
+        if hit is not None and hit[3] == scope:
             self.items.move_to_end(prompt)
             return hit[1], 1.0
-        if not self.items:
+        bucket = self._index.get(
+            (scope, literals(prompt))
+        )  # guard: embedding similarity alone conflated "item 3" with "item 7"
+        if not bucket:
             return None
         q = self.emb.embed(prompt)
-        lit = literals(prompt)
         best, best_s = None, -1.0
-        for k, (v, a, ts, sc) in self.items.items():
-            if sc != scope or literals(k) != lit:      # guard: embedding similarity alone conflated "item 3" with "item 7"
+        for k in list(bucket):
+            entry = self.items[k]
+            if self._expired(entry, now):
+                self._drop(k)
                 continue
-            s = float(v @ q)
+            s = float(entry[0] @ q)
             if s > best_s:
                 best, best_s = k, s
         if best is not None and best_s >= self.th:
@@ -44,7 +72,10 @@ class SemanticCache:
         return None
 
     def put(self, prompt: str, answer: str, scope: str = ""):
-        self.items[prompt] = (self.emb.embed(prompt), answer, self.clock(), scope)
-        self.items.move_to_end(prompt)
+        if prompt in self.items:
+            self._drop(prompt)
+        lit = literals(prompt)
+        self.items[prompt] = (self.emb.embed(prompt), answer, self.clock(), scope, lit)
+        self._index.setdefault((scope, lit), {})[prompt] = None
         while len(self.items) > self.max:
-            self.items.popitem(last=False)
+            self._drop(next(iter(self.items)))

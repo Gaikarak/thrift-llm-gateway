@@ -1,10 +1,38 @@
 """Difficulty -> tier. Transparent heuristics (inspectable, free, ~0 latency). A learned router can replace
 `score()`; the cascade in the gateway is the safety net for when the heuristic is wrong."""
+
 import re
 
-HARD = ["prove", "derive", "refactor", "architecture", "debug", "multi-step", "step by step", "optimi", "analy",
-        "trade-off", "tradeoff", "design a", "implement", "algorithm", "concurren", "security", "migrate"]
-EASY = ["what is", "define", "translate", "hello", "capital of", "spell", "synonym", "convert", "summarize in one"]
+HARD = [
+    "prove",
+    "derive",
+    "refactor",
+    "architecture",
+    "debug",
+    "multi-step",
+    "step by step",
+    "optimi",
+    "analy",
+    "trade-off",
+    "tradeoff",
+    "design a",
+    "implement",
+    "algorithm",
+    "concurren",
+    "security",
+    "migrate",
+]
+EASY = [
+    "what is",
+    "define",
+    "translate",
+    "hello",
+    "capital of",
+    "spell",
+    "synonym",
+    "convert",
+    "summarize in one",
+]
 TIERS = ["small", "medium", "large"]
 
 

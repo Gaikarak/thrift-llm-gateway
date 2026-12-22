@@ -1,5 +1,6 @@
 """Gateway: cache -> route -> (breaker-guarded provider call, cascade on weak answer) -> record cost.
 Every hop is an OpenTelemetry span; every span carries the numbers you need to debug cost."""
+
 from __future__ import annotations
 
 import time
@@ -29,13 +30,20 @@ class Stats:
     escalations: int = 0
     failovers: int = 0
     cost: float = 0.0
-    baseline_cost: float = 0.0     # what always-largest would have cost for the same tokens
+    baseline_cost: float = 0.0  # what always-largest would have cost for the same tokens
     by_tier: dict = field(default_factory=dict)
 
 
 class Gateway:
-    def __init__(self, providers: dict[str, list], prices=None, cache: SemanticCache | None = None, validator=default_validator,
-                 breaker_factory=lambda: CircuitBreaker(), tracer=None):
+    def __init__(
+        self,
+        providers: dict[str, list],
+        prices=None,
+        cache: SemanticCache | None = None,
+        validator=default_validator,
+        breaker_factory=lambda: CircuitBreaker(),
+        tracer=None,
+    ):
         """providers: tier -> ordered list of providers (first = primary, rest = failover)."""
         self.providers, self.prices = providers, prices or DEFAULT_PRICES
         self.cache, self.validate = cache, validator
@@ -66,14 +74,18 @@ class Gateway:
                 tier = force_tier or pick_tier(prompt)
                 sp.set_attribute("router.tier", tier)
             total_cost, last_err = 0.0, None
-            for t in TIERS[TIERS.index(tier):]:                      # cascade: only ever escalate UP, bounded by tier list
+            for t in TIERS[TIERS.index(tier) :]:  # cascade: only ever escalate UP, bounded by tier list
                 comp, used = self._call_tier(t, prompt)
                 if comp is None:
                     last_err = f"tier {t} unavailable"
                     continue
                 c = self._cost(t, comp.in_tokens, comp.out_tokens)
                 total_cost += c
-                s.baseline_cost += self._cost("large", comp.in_tokens, comp.out_tokens) if t == tier or total_cost == c else 0
+                s.baseline_cost += (
+                    self._cost("large", comp.in_tokens, comp.out_tokens)
+                    if t == tier or total_cost == c
+                    else 0
+                )
                 s.by_tier[t] = s.by_tier.get(t, 0) + 1
                 with self.tracer.start_as_current_span("validate") as sp:
                     ok = self.validate(prompt, comp.text)
@@ -84,14 +96,20 @@ class Gateway:
                         self.cache.put(prompt, comp.text, scope)
                     root.set_attribute("cost.usd", total_cost)
                     root.set_attribute("router.final_tier", t)
-                    return {"text": comp.text, "tier": t, "provider": used, "cost": total_cost, "escalated": t != tier}
+                    return {
+                        "text": comp.text,
+                        "tier": t,
+                        "provider": used,
+                        "cost": total_cost,
+                        "escalated": t != tier,
+                    }
                 s.escalations += 1
             s.cost += total_cost
             root.set_attribute("error", True)
             raise ProviderError(last_err or "all tiers failed")
 
     def _call_tier(self, tier, prompt):
-        for i, p in enumerate(self.providers[tier]):
+        for p in self.providers[tier]:
             br = self.breakers[p.name]
             with self.tracer.start_as_current_span("provider.call") as sp:
                 sp.set_attribute("llm.provider", p.name)

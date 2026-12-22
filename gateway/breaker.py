@@ -1,4 +1,5 @@
 """Circuit breaker: closed -> (N consecutive failures) -> open -> (cooldown) -> half-open -> (1 probe) -> closed|open."""
+
 import time
 
 
@@ -18,7 +19,7 @@ class CircuitBreaker:
         if s == "closed":
             return True
         if s == "half_open" and not self.probing:
-            self.probing = True                    # exactly one probe at a time
+            self.probing = True  # exactly one probe at a time
             return True
         return False
 

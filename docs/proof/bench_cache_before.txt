@@ -1,0 +1,13 @@
+prompts containing numbers (typical):
+  items |   miss p50   miss p95 |   hit p50   hit p95   (microseconds)
+    100 |        984       1135 |        11        12
+    500 |       4255       5191 |        49        55
+   1000 |       8449       9787 |        99       111
+   2000 |      16625      18202 |       202       222
+
+prompts with no numbers (worst case, one shared bucket):
+  items |   miss p50   miss p95 |   hit p50   hit p95   (microseconds)
+    100 |       1117       1390 |        11        12
+    500 |       5258       6311 |        49        55
+   1000 |      10447      11550 |        99       111
+   2000 |      20932      23688 |       201       251
