@@ -41,3 +41,5 @@ pip install -r requirements.txt && python -m pytest -q -s
 - CI runs on every push and pull request on Python 3.11 and 3.12 (lint, format check, tests); the full test log is attached to each run. Status: the badge at the top of this page.
 - [Recorded local run](docs/proof/test-run.txt) with the environment header: 15 passed in 0.81s.
 - [Cache lookup benchmark](docs/proof/bench_cache_after.txt) against the [previous implementation](docs/proof/bench_cache_before.txt) (`python bench/bench_cache.py`). Median miss latency at 2,000 cached entries: 16,625 us before, 6 us after for typical prompts; 20,932 us before, 3,210 us after in the worst case of 2,000 number-free prompts that all share one bucket. Lookups now use a `(scope, literals)` index and lazy expiry instead of scanning every entry.
+
+<a href="https://github.com/Gaikarak"><img src="https://raw.githubusercontent.com/Gaikarak/relapse/main/docs/images/signature.svg" alt="Designed and developed by Ak" width="260"></a>
